@@ -956,9 +956,30 @@
 
 <script>
 (function () {
-  // Per-whiteout black-dot density (0 = fully transparent/text visible,
-  // 1 = every dot drawn black = fully obscured), driven by the gain slider.
+  // Per-whiteout dot density (0 = fully transparent/text visible, 1 = every
+  // dot drawn = fully obscured), driven by the gain slider.
   var noiseIntensity = {};
+
+  // The noise dots are drawn in the same color as the body text (--ink),
+  // so in dark mode -- where the text is light -- the noise is light too,
+  // rather than always black. Resolved once, then kept in sync with the
+  // OS light/dark preference.
+  function hexToRgb(hex) {
+    hex = (hex || '').trim().replace('#', '');
+    if (hex.length === 3) hex = hex.split('').map(function (c) { return c + c; }).join('');
+    var num = parseInt(hex, 16);
+    if (isNaN(num)) return [0, 0, 0];
+    return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+  }
+  function currentInkRGB() {
+    return hexToRgb(getComputedStyle(document.documentElement).getPropertyValue('--ink'));
+  }
+  var inkRGB = currentInkRGB();
+  if (window.matchMedia) {
+    var inkDarkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    var refreshInk = function () { inkRGB = currentInkRGB(); };
+    if (inkDarkQuery.addEventListener) inkDarkQuery.addEventListener('change', refreshInk);
+  }
 
   function wireGain(sliderId, readoutId, bodyId, whiteoutId) {
     var slider = document.getElementById(sliderId);
@@ -1145,9 +1166,9 @@
           var isBlack = blobActive[rc + colCell[x]] === 1;
           if (!isBlack && fineProb > 0 && Math.random() < fineProb) isBlack = true;
           if (isBlack) {
-            data[i] = 0;
-            data[i + 1] = 0;
-            data[i + 2] = 0;
+            data[i] = inkRGB[0];
+            data[i + 1] = inkRGB[1];
+            data[i + 2] = inkRGB[2];
             data[i + 3] = 255;
           } else {
             data[i + 3] = 0;
