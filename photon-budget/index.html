@@ -18,6 +18,7 @@ body.touch{position:fixed;inset:0;display:block}
 body.touch #c{position:absolute}
 .pad{position:absolute;display:none;touch-action:none}
 body.play .pad{display:block}
+body.zoomed,body.zoomed *{touch-action:auto!important}
 .pad.on{transform:scale(.94)}
 #name{position:absolute;opacity:0;font-size:16px;border:0;padding:0;display:none}
 @page{size:landscape;margin:8mm}
@@ -667,10 +668,23 @@ const makePads=()=>{
   for(const p of Object.values(pads))p.paint();
   pads.reset=()=>{rest();trig=false;fireB.classList.remove('on')}};
 const nameBox=document.getElementById('name');
+/* iPhone Safari ignores user-scalable=no, and two thumbs on a game look just like a pinch. So refuse the gestures by hand.
+   If the page is zoomed anyway, stop refusing, so it can be pinched back, and ask Safari to reset it. */
+const scale=()=>visualViewport?.scale||1,zoomed=()=>scale()>1.02;let lastTap=0;
+const no=e=>{if(!zoomed()&&e.cancelable)e.preventDefault()},still={passive:false};
+for(const n of['gesturestart','gesturechange','gestureend','dblclick'])document.addEventListener(n,no,still);
+document.addEventListener('touchstart',e=>{if(e.touches.length>1||mode==='tissue')no(e)},still);
+document.addEventListener('touchmove',e=>{if(e.target!==nameBox)no(e)},still);
+document.addEventListener('touchend',e=>{const n=performance.now(),quick=n-lastTap<350;lastTap=n;if(quick&&e.target!==nameBox&&mode!=='cert')no(e)},still);   // a double tap is two taps, not a zoom
+const view_=document.querySelector('meta[name=viewport]'),plainView=view_.content;let wasZoomed=false;
+visualViewport?.addEventListener('resize',()=>{const z=zoomed();if(z===wasZoomed)return;wasZoomed=z;document.body.classList.toggle('zoomed',z);
+  if(z){say('PINCH TO ZOOM BACK OUT',6);view_.content='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1.001,user-scalable=no'}else{view_.content=plainView;scrollTo(0,0);fit()}});
+nameBox.addEventListener('blur',()=>scrollTo(0,0));
 nameBox.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')nameBox.blur()});
 nameBox.addEventListener('input',()=>{who_='';for(const k of nameBox.value)certKey(k)});
 const put=(id,x,y,k)=>{const{c,w,h}=pads[id];c.style.left=x+'px';c.style.top=y+'px';c.style.width=w*k+'px';c.style.height=h*k+'px'};
-const fit=()=>{const d=devicePixelRatio||1,w=innerWidth,h=innerHeight;document.body.classList.toggle('touch',touchUI);
+const fit=()=>{const d=devicePixelRatio||1,w=touchUI?document.documentElement.clientWidth:innerWidth,h=innerHeight;if(touchUI&&zoomed())return;   // Safari reports a zoomed window as a small one
+  document.body.classList.toggle('touch',touchUI);
   if(!touchUI){const k=Math.min(w/W,h/H)*d,s=(k>=2?Math.floor(k):k)/d;cv.style.left=cv.style.top='';cv.style.width=W*s+'px';cv.style.height=H*s+'px';return}
   const wideUp=w>h,side=112,cw=wideUp?Math.min(w-side*2,h*W/H):Math.min(w,(h-190)*W/H),ch=cw*H/W,left=(w-cw)/2,top=wideUp?(h-ch)/2:Math.max(8,(h-ch)*.22);
   Object.assign(cv.style,{width:cw+'px',height:ch+'px',left:left+'px',top:top+'px'});
