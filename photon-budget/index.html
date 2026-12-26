@@ -135,9 +135,9 @@ const aim=()=>{const X=path('x'),Y=path('y');let a=0,b=0;for(let i=-14;i<=14;i++
 const bump=(lo,hi)=>{for(let n=0;n<4000;n++){for(const m of MIR)home[m]=clamp(K[m]+(Math.random()-.5)*.7,.12,.88);aim();if(thru>lo&&thru<hi)return}
   for(const m of MIR)home[m]=K[m];home.m1x=clamp(K.m1x+(K.m1x>.5?-.17:.17));aim()};
 const align=()=>thru;
-const G=()=>.04+8*K.gain**2.5;                    // PMT gain: multiplies signal AND noise
-let open=false,laserOk=true,errIn=0,guestIn=40,guestDone=false;   // shutter, laser, and the two things that go wrong
-const nextError=()=>360+Math.random()*540;                // seconds of open shutter between laser errors: 6 to 15 minutes
+const G=()=>pmtOk?.04+8*K.gain**2.5:0;                    // PMT gain: multiplies signal AND noise
+let pmtOk=true,open=false,laserOk=true,errIn=0,guestIn=40,guestDone=false;   // shutter, laser, and the two things that go wrong
+const nextError=()=>240+Math.random()*300;                // seconds of open shutter between laser errors: 4 to 9 minutes
 errIn=nextError();let knocked=false;                       // the beam gets knocked out of line once, then stays where you put it
 const beam=()=>open&&laserOk;
 const flux=()=>!beam()?0:(K.power*thru)**2*Math.exp(-1.2*tilt*tilt); // two-photon: goes as power squared
@@ -171,7 +171,7 @@ const toPick=()=>{used=peak=total=par=rounds=0;best={};go('pick');beep(420,.05)}
 const choose=i=>{pickN=i;beep(500,.05);beep(700,.12);start(i)};
 const start=(n,again)=>{lvl=n;L=LEVELS[n];heat=0;loadFov();
   if(mode==='pick'){guestDone=false;guestIn=25+Math.random()*35}
-  open=false;laserOk=true;if(!knocked){knocked=true;bump(.12,.35)}aim();station=0;
+  open=false;laserOk=pmtOk=true;if(!knocked){knocked=true;bump(.12,.35)}aim();station=0;
   if(again)toRig();else go('brief')};
 const toRig=()=>{go('rig');say(thru>.9?'OPEN THE SHUTTER. MATCH FOV AND POWER':'OPEN THE SHUTTER. THEN HIT ALIGN',5)};
 const allDone=()=>LEVELS.every(l=>beaten.includes(l.name)),ct=()=>mt/(allDone()?1:.65);   // he answers faster when it doesn't matter
@@ -190,13 +190,14 @@ const shutter=()=>{open=!open;beep(open?700:300,.03,'square',.06);setTimeout(()=
 const trip=()=>{errIn=nextError();laserOk=false;open=false;tries={beg:0,usb:0};act=null;for(let i=0;i<3;i++)setTimeout(()=>beep(880,.12,'square',.05,440),i*190);say(mode==='tissue'?'LASER ERROR 42. PRESS Q AND GO TO THE LASER':'LASER ERROR 42. GO TO THE LASER',6)};
 let tries={beg:0,usb:0},act=null,blame='',typedN=0,sentAt=-1,seen=0;
 const COPS=[[6,160,74,30],[84,160,74,30],[162,160,74,30],[240,160,74,30]];
+const RB=[181,113,118,17],resetPmt=()=>{pmtOk=true;beep(300,.06);setTimeout(()=>beep(600,.1),80);say(laserOk?'PMTS ARE BACK. LIGHTS OFF':'PMTS ARE BACK. THE LASER IS NOT',4)};
 const visitLaser=()=>{go('laser');act=null};
 const doTo=i=>{if(act||laserOk)return;const k=['beg','usb','water','kick'][i],n=tries.beg+tries.usb;act={k,t:0,n,i:tries[k]||0};
   if(i<2){tries[k]++;i?[0,350,700].forEach((d,q)=>setTimeout(()=>beep(q?240:180,.04,'square',.06),d)):[0,160,320].forEach((d,q)=>setTimeout(()=>beep(420-q*50,.1,'triangle',.06,360-q*50),d))}
   else blame=k};
 const settle=()=>{const a=act;act=null;if(a.k==='water'||a.k==='kick'){go('boom');beep(160,1.6,'sawtooth',.09,25);beep(70,1.2,'square',.08,20);return}
   if(tries.beg+tries.usb>=4){laserOk=true;[440,554,660,880].forEach((f,i)=>setTimeout(()=>beep(f,.12),i*90));setTimeout(()=>{if(mode==='laser'){go('rig');say('LASER IS BACK. SHUTTER IS CLOSED. OF COURSE',6)}},1900)}else beep(150,.25,'square',.05,110)};
-const walkIn=()=>{guestDone=true;seen=0;go('guest');beep(1400,.02,'square',.07,900)};
+const walkIn=()=>{guestDone=true;pmtOk=false;seen=0;go('guest');beep(1400,.02,'square',.07,900)};
 const lunge=()=>{if(mode==='rig'){go('lunge');msgT=0;beep(1400,.02,'square',.06,300);setTimeout(()=>beep(90,.45,'sawtooth',.05,700),430);grab()}};
 
 /* ---------- noise ---------- */
@@ -235,7 +236,7 @@ const at=e=>{const r=cv.getBoundingClientRect();mouse.rx=(e.clientX-r.left)/r.wi
   };
 /* Mouse look wants the pointer locked. Browsers differ on which event may ask for it, so ask on press and again on click.
    Some places refuse outright (a preview pane, an embedding frame). There the window itself is the mouse mat: its width
-   is worth 1.25 full turns, so every direction can be faced without leaving it. Moving looks, clicking fires, either way. */
+   is worth 2.5 full turns, so there is never a reason to leave it (a page may not move the real cursor back to the middle). Moving looks, clicking fires, either way. */
 let noLock=!cv.requestPointerLock;
 const locked=()=>document.pointerLockElement===cv;
 const refused=()=>{if(!locked())noLock=true};
@@ -252,7 +253,7 @@ addEventListener('pointerdown',e=>{if(e.target.id==='name')return;wakeAudio();co
   if(finger&&(touch||drag!=null))return;if(!finger)cv.focus();at(e);mouse.down=!finger;
   if(mode==='rig'){const i=KNOBS.findIndex(k=>Math.hypot(mouse.x-k[0],mouse.y-k[1])<23);
     if(i>=0){drag=i;sel=i;cv.setPointerCapture(e.pointerId)}
-    else if(inside(BTN))laserOk?lunge():visitLaser();else if(inside(ABTN))toAlign();else if(inside(SBTN))shutter()}
+    else if(inside(BTN))laserOk?lunge():visitLaser();else if(inside(ABTN))toAlign();else if(inside(SBTN))shutter();else if(!pmtOk&&inside(RB))resetPmt()}
   else if(mode==='laser'){const i=COPS.findIndex(inside);if(i>=0)doTo(i);else if(mouse.y<14&&mouse.x<60&&!act)go('rig')}
   else if(mode==='confess')hammer(3);
   else if(mode==='pick'){const i=LEVELS.findIndex((l,i)=>inside(ROW(i)));if(i>=0&&mt>.3)choose(i);else if(allDone()&&inside(CERTB))go('cert')}
@@ -271,7 +272,7 @@ addEventListener('pointermove',e=>{if(touch){if(e.pointerId===touch.id){if(mode=
   if(mode==='pick'){const i=LEVELS.findIndex((l,i)=>inside(ROW(i)));if(i>=0&&i!==pickN){pickN=i;beep(300,.02)}}
   if(mode==='rig'&&drag!=null)turn(drag,((mouse.rx-ox)-(mouse.ry-oy))/130);
   if(mode==='align'&&drag!=null)steer(drag,((mouse.rx-ox)-(mouse.ry-oy))/(e.shiftKey?900:260));
-  if(mode==='tissue'){if(locked())me.a+=clamp(e.movementX,-160,160)*.0032;else if(e.pointerType!=='touch')me.a+=(mouse.ux-ou)*TAU*1.25}});
+  if(mode==='tissue'){if(locked())me.a+=clamp(e.movementX,-160,160)*.0048;else if(e.pointerType!=='touch')me.a+=(mouse.ux-ou)*TAU*2.5}});
 const lift=e=>{if(touch&&e.pointerId!==touch.id)return;mouse.down=false;drag=touch=null;if(touchUI&&e.pointerType==='touch')mouse.x=mouse.y=-99};
 addEventListener('pointerup',lift);addEventListener('pointercancel',lift);
 const LOOK=.0085;                                  // radians per pixel of thumb
@@ -290,10 +291,10 @@ addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(e.metaKey||e.ctrlK
     if(typed.endsWith('knock')&&mode==='tissue'){typed='';walkIn();return}
     if(typed.endsWith('error')&&laserOk&&/rig|align|tissue/.test(mode)){typed='';trip()}
     if(typed.endsWith('iddqd')){god=!god;say(god?'ETHICS PROTOCOL AMENDED':'PROTOCOL REINSTATED');typed=''}}
-  if(mode==='rig'){if(k>='1'&&k<='3')sel=k-1;if(k==='a')toAlign();if(k==='l'&&!laserOk)visitLaser();if(k==='enter'||k===' ')laserOk?lunge():visitLaser()}
+  if(mode==='rig'){if(k>='1'&&k<='3')sel=k-1;if(k==='r'&&!pmtOk)resetPmt();if(k==='a')toAlign();if(k==='l'&&!laserOk)visitLaser();if(k==='enter'||k===' ')laserOk?lunge():visitLaser()}
   else if(mode==='laser'){if(k>='1'&&k<='4')doTo(k-1);if(k==='q'&&!act)go('rig')}
   else if(mode==='align'){if(k>='1'&&k<='4')msel=k-1;if(k==='c'||k==='tab')station=(station+1)%4;if(k==='q'||k==='enter')leave()}
-  else if(mode==='tissue'){if(k==='q'||k==='tab'){go('rig');if(!laserOk)say('LASER ERROR 42. GO TO THE LASER',6)}}
+  else if(mode==='tissue'){if(k==='q'||k==='tab'){go('rig');if(!laserOk)say('LASER ERROR 42. GO TO THE LASER',6);else if(!pmtOk)say('SOMEONE LET THE LIGHT IN. RESET THE PMTS',6)}}
   else if(mode==='pick'){if(k==='arrowdown'||k==='s')pickN=(pickN+1)%5;if(k==='arrowup'||k==='w')pickN=(pickN+4)%5;if(/arrow|^[ws]$/.test(k))beep(300,.02);if(k>='1'&&k<='5')choose(k-1);else if((k==='enter'||k===' ')&&mt>.3)choose(pickN)}
   else if(k==='p'&&PICKABLE.test(mode))toPick();
   else if(k==='r'&&mode==='chat'&&nag()&&ct()>CHAT.more)goWider();
@@ -308,7 +309,8 @@ const walk=(dx,dy)=>{const r=.22,tx=me.x+dx,ty=me.y+dy;
   if(!solid(me.x-r,ty+Math.sign(dy)*r)&&!solid(me.x+r,ty+Math.sign(dy)*r))me.y=ty;else if(map[ty+Math.sign(dy)*r|0]?.[me.x|0]==='R')say('REVIEWER 2 IS NOT CONVINCED')};
 const see=t=>{const dx=t.x-me.x,dy=t.y-me.y,c=Math.cos(me.a),s=Math.sin(me.a),z=dx*c+dy*s,x=(-dx*s+dy*c)/.8;return{z,sx:W/2+x/z*W/2}};
 const target=()=>{let b=null;for(const t of things)if((t.k==='N'||t.k==='G')&&!t.gone){const p=see(t);if(p.z>.3&&p.z<zb[160]+.2&&Math.abs(p.sx-160)<(touchUI?62:46)/p.z&&(!b||p.z<b.z))b={t,z:p.z}}return b};
-const fire=()=>{if(ammo<=0||cool>0)return;if(!beam()){cool=.4;beep(120,.03,'square',.03);say(laserOk?'SHUTTER IS CLOSED. PRESS X':'NO LASER. PRESS Q AND GO TO IT');return}cool=.155;ammo--;used++;if(!god){const p=K.power*thru;heat+=p*3+p**3*9} // plain heating + nonlinear photodamage
+const fire=()=>{if(ammo<=0||cool>0)return;if(!beam()){cool=.4;beep(120,.03,'square',.03);say(laserOk?'SHUTTER IS CLOSED. PRESS X':'NO LASER. PRESS Q AND GO TO IT');return}
+  if(!pmtOk){cool=.4;beep(120,.03,'square',.03);say('PMTS TRIPPED. PRESS Q AND RESET THEM');return}cool=.155;ammo--;used++;if(!god){const p=K.power*thru;heat+=p*3+p**3*9} // plain heating + nonlinear photodamage
   const q=target(),d=q?q.z:zb[160],off=d-FOCUS;shots.push({t:0,off});beep(320,.05,'square',.03,160);setTimeout(()=>beep(340,.05,'square',.03,170),22);
   const f=Math.exp(-((off/.55)**2)),rate=perCell()*usable()*f/L.need,y=.22*Math.min(rate,2.5);
   if(q&&!q.t.on){q.t.hit=.18;q.t.fill=Math.max(q.t.fill,Math.min(q.t.fill+y,rate>=1?1:rate*.92)); // below the needed rate the bar stalls: d' is about photons per second
@@ -328,7 +330,7 @@ const tick=dt=>{clock+=dt;mt+=dt;msgT-=dt;cool-=dt;shake=Math.max(0,shake-dt);if
   if(laserOk&&open&&(mode==='rig'||mode==='align'||(mode==='tissue'&&left()))){errIn-=dt;if(errIn<=0)trip()}
   if(mode==='tissue'&&!guestDone&&left()&&laserOk&&mt>3){guestIn-=dt;if(guestIn<=0)walkIn()}
   if(mode==='guest'){const n=mt>4.1?2:mt>2.3?1:0;if(n>seen){seen=n;n===1?(beep(520,.09,'triangle',.07,420),setTimeout(()=>beep(400,.22,'triangle',.07,300),110)):beep(1400,.02,'square',.06,300)}
-    if(mt>6.6){go('tissue');say('ANYWAY',2)}}
+    if(mt>6.6){go('tissue');say('PMTS TRIPPED. PRESS Q AND RESET THEM',5)}}
   if(mode==='chat'){const n=nag()&&ct()>CHAT.more?3:ct()>CHAT.reply?2:ct()>CHAT.sent?1:0;if(n>chatN){chatN=n;n===1?beep(500,.12,'triangle',.06,900):(beep(740,.07,'triangle',.07),setTimeout(()=>beep(560,.12,'triangle',.07),80))}}
   if(L&&(mode==='rig'||mode==='align'||mode==='laser'||mode==='tissue'||mode==='lunge'))heat=Math.max(0,heat-heat*.12*dt-1.2*dt);
   if(mode==='rig'){const d=((keys.arrowup||keys.arrowright?1:0)-(keys.arrowdown||keys.arrowleft?1:0))*dt*.4;if(d)turn(sel,d)}
@@ -386,7 +388,7 @@ const drawTissue=()=>{const ca=Math.cos(me.a),sa=Math.sin(me.a),B=flux()*G(),lum
   const off=clamp((tg?tg.z:zb[160])-FOCUS,-1.5,3)*14,ok=Math.abs(off)<4&&tg;
   for(const d of[-1,1]){const x=160+d*Math.abs(off)|0;rect(x-2,82,5,5,BLACK);rect(x-1,83,3,3,ok?CREAM:RED)}
   if(ok){for(const[x,y,w,h]of[[150,84,5,1],[166,84,5,1],[160,74,1,5],[160,90,1,5]])rect(x,y,w,h,CREAM)}
-  if(!locked()&&!touchUI){if(msgT<=0&&talkT<=0&&!noLock)mid('CLICK TO LOCK THE MOUSE',VH-46,CREAM);pointer()}
+  if(!locked()&&!touchUI){if(msgT<=0&&talkT<=0&&(!noLock||!lockHint||clock-lockHint<7)){if(noLock&&!lockHint)lockHint=clock;const l=noLock?'THIS BROWSER WILL NOT LOCK THE MOUSE. TRY CHROME':'CLICK TO LOCK THE MOUSE';rect(160-wide(l)/2-3,VH-49,wide(l)+6,13,BLACK);mid(l,VH-46,CREAM)}pointer()}
   text('Q: RIG',W-40,VH-10,heat>50&&clock%.6<.3?CREAM:GREY);
   // the objective
   const kick=Math.max(0,cool)*40,oy=134+kick+Math.abs(bob)|0;
@@ -397,6 +399,7 @@ const drawTissue=()=>{const ca=Math.cos(me.a),sa=Math.sin(me.a),B=flux()*G(),lum
   else if(talkT>0&&!plain){const l=talk.replace('|',' '),w=wide(l)+34,x=160-w/2|0;rect(x-1,5,w+2,15,BLACK);rect(x,6,w,13,CREAM);googly(x+13,12,4,6);text(l,x+28,9,BLACK)}
   bar()};
 const mmss=()=>{const v=Math.max(0,Math.ceil(timeLeft));return(v/60|0)+':'+String(v%60).padStart(2,'0')};
+let lockHint=0;
 const face=()=>heat>78?SP.mad:heat>50?SP.meh:mode==='tissue'&&msgT>0&&msg==='IT BLINKED'?SP.wow:(clock%4<.2)?SP.half:SP.idle;
 const bar=()=>{rect(0,VH,W,32,SLATE);rect(0,VH,W,1,GREY);rect(0,VH+1,W,1,BLACK);
   for(const x of[72,136,184,248])rect(x,VH+2,1,30,BLACK),rect(x+1,VH+2,1,30,STEEL);
@@ -404,7 +407,7 @@ const bar=()=>{rect(0,VH,W,32,SLATE);rect(0,VH,W,1,GREY);rect(0,VH+1,W,1,BLACK);
   text('HEAT',92,VH+5,GREY);rect(80,VH+17,50,9,BLACK);rect(81,VH+18,48*clamp(heat/100),7,heat>78?RED:heat>50?6:4);
   rect(140,VH+3,41,29,BLACK);{const s=face(),k=.62;for(let j=0;j<28;j++)for(let i=0;i<39;i++){const v=(j/k|0)+(s.h*.16|0),u=(i/k|0)+(s.w*(s===SP.mad?.3:.5)-31|0),c=u<0||u>=s.w||v>=s.h?255:s.p[v*s.w+u];px(141+i,VH+4+j,c===255?4:c)}}
   text('CELLS',202,VH+5,GREY);const n=cells();mid(n.length-left()+'/'+n.length,VH+15,CREAM,2,217);
-  beam()?mid('TIME',VH+5,GREY,1,284):mid('NO LASER',VH+5,clock%.6<.4?RED:GREY,1,284);mid(mmss(),VH+15,timeLeft<15&&clock%.5<.25?RED:CREAM,2,284)};
+  !pmtOk?mid('PMT TRIP',VH+5,clock%.6<.4?RED:GREY,1,284):beam()?mid('TIME',VH+5,GREY,1,284):mid('NO LASER',VH+5,clock%.6<.4?RED:GREY,1,284);mid(mmss(),VH+15,timeLeft<15&&clock%.5<.25?RED:CREAM,2,284)};
 
 /* ---------- the rig ---------- */
 const SW=64,SH=52,scan=new Uint8Array(SW*SH);let scanT=0,clipped=0;
@@ -487,7 +490,7 @@ const rig=(cursor=true)=>{for(let y=0;y<H;y++)for(let x=0;x<W;x++)fb[y*W+x]=y<14
   // monitor
   rect(8,8,146,128,BLACK);rect(9,9,144,126,GREY);rect(10,10,143,125,STEEL);rect(15,14,132,108,BLACK);
   screen(17,16,2);
-  text('FOV '+zoomName(),18,125,BLACK);const c=Math.round(clipped*100),lab=c>2?'CLIPPED '+c+'%':L.name;text(lab,146-wide(lab),125,c>8?RED:BLACK);
+  text('FOV '+zoomName(),18,125,BLACK);const c=Math.round(clipped*100),lab=!pmtOk?'PMT TRIPPED':c>2?'CLIPPED '+c+'%':L.name;text(lab,146-wide(lab),125,c>8?RED:BLACK);
   // rack
   rect(164,8,150,128,BLACK);rect(165,9,148,126,GREY);rect(166,10,147,125,STEEL);for(const[x,y]of[[169,13],[307,13],[169,130],[307,130]])rect(x,y,3,2,BLACK);
   if(rec){rect(110,18,33,11,BLACK);text(mmss(),114,20,timeLeft<15&&clock%.5<.25?RED:CREAM)}
@@ -495,7 +498,7 @@ const rig=(cursor=true)=>{for(let y=0;y<H;y++)for(let x=0;x<W;x++)fb[y*W+x]=y<14
   {const have=perCell(),ok=have>=L.need;rect(170,64,139,23,BLACK);text('NEED',174,67,GREY);text(two(L.need),204,67,CREAM);text('HAVE',174,77,GREY);text(two(have),204,77,ok?GLOW:RED);text('PHOTONS /',250,67,GREY);text('CELL / S',250,77,GREY)}
   button(ABTN,'ALIGN',2,beam()&&thru<.8&&clock%1<.5?RED:SLATE);
   button(SBTN,'',1,open?RED:SLATE);{const c=inside(SBTN)?RED:CREAM;mid('SHUTTER',SBTN[1]+2,c,1,274);mid(open?'OPEN':'CLOSED',SBTN[1]+11,c,1,274);if(!open&&laserOk&&clock%1<.5)frame(SBTN[0]-2,SBTN[1]-2,SBTN[2]+4,SBTN[3]+4,CREAM)}
-  {const p=Math.round(Math.min(1,thru)*100);!laserOk?mid('LASER ERROR 42',120,clock%.6<.4?RED:BLACK,1,240):!open?mid('SHUTTER IS CLOSED',120,BLACK,1,240):p<80?mid('BEAM THROUGH '+p+'%',120,RED,1,240):mid(perCell()<L.need?'TOO FEW PHOTONS':perCell()*usable()>=L.need?'READY':sat()>.05?'TOO MUCH GAIN':'TOO LITTLE GAIN',120,perCell()*usable()>=L.need?GLOW:RED,1,240)}
+  if(!pmtOk)button(RB,'RESET THE PMTS',1,clock%.7<.35?RED:SLATE);else{const p=Math.round(Math.min(1,thru)*100);!laserOk?mid('LASER ERROR 42',120,clock%.6<.4?RED:BLACK,1,240):!open?mid('SHUTTER IS CLOSED',120,BLACK,1,240):p<80?mid('BEAM THROUGH '+p+'%',120,RED,1,240):mid(perCell()<L.need?'TOO FEW PHOTONS':perCell()*usable()>=L.need?'READY':sat()>.05?'TOO MUCH GAIN':'TOO LITTLE GAIN',120,perCell()*usable()>=L.need?GLOW:RED,1,240)}
   irCard(118,146,54,46,12,3);
   // brain under the objective
   for(let y=138;y<159;y++){const hw=y<150?21:21-(y-150)*1.5;for(let x=42-hw|0;x<=42+hw;x++)px(x,y,Math.abs(x-42)>hw-1?BLACK:shade(METAL,.8-.022*Math.abs(x-36),x,y))}
@@ -659,7 +662,7 @@ const makePads=()=>{
     nub.style.transform=`translate(${x*R}px,${y*R}px)`;stick.x=q<.18?0:x;stick.y=q<.18?0:y},rest=()=>{stick.x=stick.y=0;nub.style.transform=''};
   own(base,push,push,rest);let fx=0;
   own(fireB,e=>{trig=true;fx=e.clientX;fireB.classList.add('on')},e=>{if(mode==='tissue')me.a+=(e.clientX-fx)*LOOK;fx=e.clientX},()=>{trig=false;fireB.classList.remove('on')});   // the trigger thumb can still aim
-  own(rigB,()=>{if(mode==='tissue'){go('rig');if(!laserOk)say('LASER ERROR 42. GO TO THE LASER',6)}});own(shut,()=>{if(mode==='tissue')shutter()});
+  own(rigB,()=>{if(mode==='tissue'){go('rig');if(!laserOk)say('LASER ERROR 42. GO TO THE LASER',6);else if(!pmtOk)say('SOMEONE LET THE LIGHT IN. RESET THE PMTS',6)}});own(shut,()=>{if(mode==='tissue')shutter()});
   for(const p of Object.values(pads))p.paint();
   pads.reset=()=>{rest();trig=false;fireB.classList.remove('on')}};
 const nameBox=document.getElementById('name');
@@ -681,6 +684,6 @@ let last=0;const loop=t=>{const dt=Math.min(.05,(t-last)/1000||0);last=t;tick(dt
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({lvl,used,peak,total,par,rounds,best,knobs:{...K},home:{...home},knocked,errIn,guestDone,playing:!!L&&mode!=='title'&&mode!=='pick'&&mode!=='cert'&&mode!=='end'}));
 const boot=d=>load().then(()=>{makePads();fit();({used=0,peak=0,total=0,par=0,rounds=0,best={}}=d||{});if(d?.knocked){Object.assign(K,d.knobs);Object.assign(home,d.home);knocked=true;errIn=d.errIn;guestDone=!!d.guestDone}if(d?.playing)start(d.lvl);else go('title');requestAnimationFrame(loop)});
 hot?.ready?hot.ready(boot):boot(hot?.data);
-if(location.hash==='#test')window.T={widest,nag,get total(){return total},get par(){return par},get rounds(){return rounds},stick,get trig(){return trig},get who(){return who_},get touchUI(){return touchUI},FOVS,LEVELS,loadFov,perCell,usable,heard,sat,get time(){return timeLeft},set time(v){timeLeft=v},get rec(){return rec},get errIn(){return errIn},set errIn(v){errIn=v},get thru_(){aim();return thru},get talking(){return talkT>0},get line(){return talk},say_(i){talk=LINES[i];talkT=4;msgT=0},trip,walkIn,doTo,visitLaser,get open(){return open},set open(v){open=v},get ok(){return laserOk},set calm(v){errIn=guestIn=1e9},K,MIR,aim,path,mouse,get thru(){return thru},get st(){return station},set st(v){station=v},tick,draw,start,go,fire,keys,get s(){return{mode,heat,ammo,left:left(),me,things,home,lvl,used,msg}},set(o){if('ammo'in o)ammo=o.ammo;if('mode'in o)mode=o.mode;if('heat'in o)heat=o.heat}};
+if(location.hash==='#test')window.T={get pmt(){return pmtOk},widest,nag,get total(){return total},get par(){return par},get rounds(){return rounds},stick,get trig(){return trig},get who(){return who_},get touchUI(){return touchUI},FOVS,LEVELS,loadFov,perCell,usable,heard,sat,get time(){return timeLeft},set time(v){timeLeft=v},get rec(){return rec},get errIn(){return errIn},set errIn(v){errIn=v},get thru_(){aim();return thru},get talking(){return talkT>0},get line(){return talk},say_(i){talk=LINES[i];talkT=4;msgT=0},trip,walkIn,doTo,visitLaser,get open(){return open},set open(v){open=v},get ok(){return laserOk},set calm(v){errIn=guestIn=1e9},K,MIR,aim,path,mouse,get thru(){return thru},get st(){return station},set st(v){station=v},tick,draw,start,go,fire,keys,get s(){return{mode,heat,ammo,left:left(),me,things,home,lvl,used,msg}},set(o){if('ammo'in o)ammo=o.ammo;if('mode'in o)mode=o.mode;if('heat'in o)heat=o.heat}};
 }
 </script></body></html>
